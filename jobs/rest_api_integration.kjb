@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<job>
+  <!-- Sprint-11 baseline: REST API integration job -->
+  <name>rest_api_integration</name>
+  <description>Orchestrates inbound REST API calls for account and customer data</description>
+  <version>1.0</version>
+
+  <entry>
+    <name>START</name>
+    <type>SPECIAL</type>
+    <start>Y</start>
+  </entry>
+  <entry>
+    <name>Run Account Inbound</name>
+    <type>TRANS</type>
+    <filename>${REPO_ROOT}/transformations/account_rest_inbound.ktr</filename>
+    <params>
+      <param><name>ENVIRONMENT</name><stream_name>ENVIRONMENT</stream_name></param>
+    </params>
+  </entry>
+  <entry>
+    <name>Log Success</name>
+    <type>WRITE_TO_LOG</type>
+    <logmessage>REST API integration completed successfully</logmessage>
+    <loglevel>Basic</loglevel>
+  </entry>
+  <entry>
+    <name>Log Failure</name>
+    <type>WRITE_TO_LOG</type>
+    <logmessage>REST API integration FAILED — check logs</logmessage>
+    <loglevel>Error</loglevel>
+  </entry>
+  <hops>
+    <hop><from>START</from><to>Run Account Inbound</to><evaluation>true</evaluation></hop>
+    <hop><from>Run Account Inbound</from><to>Log Success</to><evaluation>true</evaluation></hop>
+    <hop><from>Run Account Inbound</from><to>Log Failure</to><evaluation>false</evaluation></hop>
+  </hops>
+</job>

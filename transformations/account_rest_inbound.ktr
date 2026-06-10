@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<transformation>
+  <!-- Sprint-11 baseline: inbound account data via REST v1 -->
+  <info>
+    <name>account_rest_inbound</name>
+    <description>Fetches account records from REST API v1 and loads to staging</description>
+    <version>1.0</version>
+  </info>
+  <step>
+    <name>Generate Account IDs</name>
+    <type>TableInput</type>
+    <SQL>SELECT account_id FROM interface_queue.pending_accounts WHERE status = 'QUEUED'</SQL>
+  </step>
+  <step>
+    <name>REST GET Account</name>
+    <type>Rest</type>
+    <url>${account.service.get.url}</url>
+    <method>GET</method>
+    <connectionTimeout>30000</connectionTimeout>
+    <readTimeout>30000</readTimeout>
+    <resultField>response_json</resultField>
+    <httpStatusField>http_status</httpStatusField>
+  </step>
+  <step>
+    <name>Parse JSON</name>
+    <type>JsonInput</type>
+    <fieldName>response_json</fieldName>
+    <field><name>account_id</name><path>$.accountId</path></field>
+    <field><name>account_type</name><path>$.accountType</path></field>
+    <field><name>balance</name><path>$.balance</path></field>
+    <field><name>status</name><path>$.status</path></field>
+  </step>
+  <step>
+    <name>Write Staging</name>
+    <type>TableOutput</type>
+    <schema>staging</schema>
+    <table>inbound_accounts</table>
+    <commit>50</commit>
+  </step>
+  <order>
+    <hop><from>Generate Account IDs</from><to>REST GET Account</to></hop>
+    <hop><from>REST GET Account</from><to>Parse JSON</to></hop>
+    <hop><from>Parse JSON</from><to>Write Staging</to></hop>
+  </order>
+</transformation>
