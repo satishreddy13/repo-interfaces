@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <transformation>
-  <!-- Sprint-11 baseline: inbound account data via REST v1 -->
+  <!-- Sprint-12: ELM-1210 v2 endpoints + 60s timeout, ELM-1215 retry logic -->
   <info>
     <name>account_rest_inbound</name>
-    <description>Fetches account records from REST API v1 and loads to staging</description>
-    <version>1.0</version>
+    <description>Fetches account records from REST API v2 and loads to staging</description>
+    <version>2.0</version>
   </info>
   <step>
     <name>Generate Account IDs</name>
@@ -12,14 +12,30 @@
     <SQL>SELECT account_id FROM interface_queue.pending_accounts WHERE status = 'QUEUED'</SQL>
   </step>
   <step>
-    <name>REST GET Account</name>
+    <name>REST GET Account v2</name>
     <type>Rest</type>
     <url>${account.service.get.url}</url>
     <method>GET</method>
-    <connectionTimeout>30000</connectionTimeout>
-    <readTimeout>30000</readTimeout>
+    <!-- ELM-1210: increased to 60s for v2 -->
+    <connectionTimeout>60000</connectionTimeout>
+    <readTimeout>60000</readTimeout>
     <resultField>response_json</resultField>
     <httpStatusField>http_status</httpStatusField>
+  </step>
+  <step>
+    <name>Check HTTP Status</name>
+    <type>FilterRows</type>
+    <!-- ELM-1215: route transient errors to retry queue -->
+    <condition>http_status IN (408, 503, 504)</condition>
+    <send_true_to>Queue for Retry</send_true_to>
+    <send_false_to>Parse JSON</send_false_to>
+  </step>
+  <step>
+    <name>Queue for Retry</name>
+    <type>TableOutput</type>
+    <schema>interface_queue</schema>
+    <table>retry_queue</table>
+    <commit>1</commit>
   </step>
   <step>
     <name>Parse JSON</name>
@@ -29,6 +45,9 @@
     <field><name>account_type</name><path>$.accountType</path></field>
     <field><name>balance</name><path>$.balance</path></field>
     <field><name>status</name><path>$.status</path></field>
+    <!-- ELM-1210: v2 adds createdTimestamp and lastModifiedTimestamp -->
+    <field><name>created_ts</name><path>$.createdTimestamp</path></field>
+    <field><name>modified_ts</name><path>$.lastModifiedTimestamp</path></field>
   </step>
   <step>
     <name>Write Staging</name>
@@ -38,8 +57,10 @@
     <commit>50</commit>
   </step>
   <order>
-    <hop><from>Generate Account IDs</from><to>REST GET Account</to></hop>
-    <hop><from>REST GET Account</from><to>Parse JSON</to></hop>
+    <hop><from>Generate Account IDs</from><to>REST GET Account v2</to></hop>
+    <hop><from>REST GET Account v2</from><to>Check HTTP Status</to></hop>
+    <hop><from>Check HTTP Status</from><to>Queue for Retry</to></hop>
+    <hop><from>Check HTTP Status</from><to>Parse JSON</to></hop>
     <hop><from>Parse JSON</from><to>Write Staging</to></hop>
   </order>
 </transformation>
